@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
+<meta name="googlebot" content="noindex,nofollow,noarchive,nosnippet,noimageindex">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; img-src data: blob:; media-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>私人页面</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:grid;min-height:100vh;place-items:center;color:#173e37;font:16px/1.7 system-ui,"Microsoft Yahei",sans-serif;background:#f5f7f3}main{padding:38px;width:min(410px,92vw);background:white;border-radius:22px;box-shadow:0 8px 48px #193e3610;border:1px solid #e1e9e4}h1{margin:19px 0 6px;font-size:24px}p{margin:0 0 18px;color:#556e65;font-size:14px}svg{color:#126451}button,input{width:100%;padding:13px;font:inherit;font-size:16px;border-radius:10px}button{border:0;background:#13604f;color:#fff;cursor:pointer;margin-top:12px}input{border:1px solid #afc2ba;color:inherit}button:disabled{opacity:.55}
+</style>
+</head>
+<body><main>
+<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="10" width="16" height="12" rx="3"/><path d="M7 10V7a5 5 0 0110 0v3M12 15v3"/></svg>
+<h1>私人页面</h1>
+<p id="notice" role="status">请使用完整的访问链接，或在此粘贴密钥。密钥只在本机使用。</p>
+<div id="unlock" hidden><input id="code" aria-label="访问密钥" type="password" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="none" placeholder="访问密钥"><button type="button" id="submit">打开</button></div>
+<noscript>请在浏览器中启用 JavaScript。</noscript></main>
+<script>
+(async function(){
+'use strict';
+const $=s=>document.getElementById(s), notice=$('notice'),controls=$('unlock'),input=$('code'),button=$('submit');
+let initial=location.hash.slice(1);
+if(location.hash) history.replaceState(null,'',location.pathname+location.search);
+if(window.top!==window.self||!window.isSecureContext||!globalThis.crypto?.subtle){
+ notice.textContent='请在支持 HTTPS 的浏览器里直接打开完整链接。';return;
+}
+const utf8=new TextEncoder();
+const parse=value=>{
+ const m=value.trim().match(/^(?:[^#]*#)?(?:k=)?([A-Za-z0-9_-]{43})$/);
+ if(!m)return null;
+ const b=atob(m[1].replace(/-/g,'+').replace(/_/g,'/')+'=');
+ return Uint8Array.from(b,x=>x.charCodeAt(0));
+};
+const load=async(key,id,signal)=>{
+ if(!/^[a-f0-9]{32}$/.test(id))throw Error('Invalid resource');
+ const r=await fetch('./'+id+'.bin',{credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal});
+ if(!r.ok)throw Error('Unavailable');
+ const b=new Uint8Array(await r.arrayBuffer());
+ return crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12),additionalData:utf8.encode(id),tagLength:128},key,b.subarray(12));
+};
+async function openContent(value){
+ if(button.disabled)return;
+ const bytes=parse(value);input.value='';
+ if(!bytes){notice.textContent='请粘贴完整链接或有效的访问密钥。';return}
+ button.disabled=true;controls.hidden=true;
+ notice.textContent='正在本机解密…';
+ try{
+  const k=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt']);
+  bytes.fill(0);value='';
+  const html=new TextDecoder().decode(await load(k,'a1616c7391aaed0239e9ac2f1b5da20c'));
+  if(!/^<!doctype html>/i.test(html.trim()))throw Error('Invalid page');
+  const doc=document.open();
+  Object.defineProperty(window,'readPrivateAsset',{configurable:true,value:(id,signal)=>load(k,id,signal)});
+  doc.write(html);doc.close();
+ }catch{
+  button.disabled=false;controls.hidden=false;
+  notice.textContent='无法打开。请检查链接是否完整，或稍后重新打开原链接。';
+ }
+}
+button.addEventListener('click',()=>openContent(input.value));
+input.addEventListener('keydown',e=>{if(e.key==='Enter')openContent(input.value)});
+controls.hidden=false;
+if(initial){const tmp=initial;initial='';await openContent(tmp)}
+})();
+</script>
+</body></html>
